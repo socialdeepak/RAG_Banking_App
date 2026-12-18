@@ -21,3 +21,9 @@ def test_remote_csv_schema_columns(monkeypatch):
     rows = RemoteCSVLoader.load_via_curl("https://example.test/fraud.csv")
     assert rows[0]["customer_id"] == "CU00000001"
     assert rows[0]["is_fraud"] == "1"
+
+
+def test_remote_csv_refresh_is_stale():
+    assert RemoteCSVLoader.is_stale(None, 3600, now=1000)
+    assert RemoteCSVLoader.is_stale(100, 3600, now=3701)
+    assert not RemoteCSVLoader.is_stale(100, 3600, now=3699)

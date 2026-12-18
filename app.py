@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -274,21 +275,48 @@ def load_remote_fraud_dataset():
         rows = RemoteCSVLoader.load_via_curl()
         st.session_state.fraud_dataset = rows
         st.session_state.fraud_dataset_error = None
+        st.session_state.fraud_dataset_loaded_at = time.time()
     except RuntimeError as exc:
         st.session_state.fraud_dataset = []
         st.session_state.fraud_dataset_error = str(exc)
+        st.session_state.fraud_dataset_loaded_at = time.time()
 
 
 st.session_state.setdefault("fraud_dataset", None)
 st.session_state.setdefault("fraud_dataset_error", None)
-if st.session_state.fraud_dataset is None:
+st.session_state.setdefault("fraud_dataset_loaded_at", None)
+try:
+    remote_refresh_minutes = max(1, int(os.getenv("REMOTE_DATA_REFRESH_MINUTES", "60")))
+except ValueError:
+    remote_refresh_minutes = 60
+remote_refresh_seconds = remote_refresh_minutes * 60
+if RemoteCSVLoader.is_stale(
+    st.session_state.fraud_dataset_loaded_at,
+    remote_refresh_seconds,
+):
     with st.spinner("Loading the remote credit-card fraud dataset with curl…"):
+        load_remote_fraud_dataset()
+
+
+@st.fragment(run_every=f"{remote_refresh_seconds}s")
+def refresh_remote_fraud_if_stale():
+    if RemoteCSVLoader.is_stale(
+        st.session_state.fraud_dataset_loaded_at,
+        remote_refresh_seconds,
+    ):
         load_remote_fraud_dataset()
 
 seed_demo_database(str(DATABASE_PATH))
 documents = find_documents()
 signature = document_library_signature(documents)
-rag_chain, vector_store, indexed_documents, failed_documents, synthetic_customer_count = create_document_library(signature)
+st.session_state.setdefault("document_library_signature", signature)
+latest_signature = document_library_signature(documents)
+if latest_signature != st.session_state.document_library_signature:
+    st.session_state.document_library_signature = latest_signature
+    create_document_library.clear()
+rag_chain, vector_store, indexed_documents, failed_documents, synthetic_customer_count = create_document_library(
+    latest_signature
+)
 
 case_file = DATA_DIRECTORY / "raw" / "csv" / "synthetic_rm_cases.csv"
 demo_cases = CSVLoader.load_csv(case_file) if case_file.exists() else []
@@ -328,6 +356,12 @@ with st.container(border=True):
         st.warning(st.session_state.fraud_dataset_error)
     elif fraud_rows:
         st.caption(f"{len(fraud_rows):,} remote transactions loaded")
+    if st.session_state.fraud_dataset_loaded_at:
+        loaded_at = time.strftime(
+            "%Y-%m-%d %H:%M:%S",
+            time.localtime(st.session_state.fraud_dataset_loaded_at),
+        )
+        st.caption(f"Last remote refresh: {loaded_at}")
 
     lookup, lookup_action = st.columns([4, 1], vertical_alignment="bottom")
     with lookup:
@@ -425,6 +459,10 @@ for column, (label, value) in zip(metric_columns, metrics):
 
 top_actions = st.container(horizontal=True, horizontal_alignment="right")
 with top_actions:
+    if st.button("Refresh RAG library", icon=":material/refresh:", width="content"):
+        st.session_state.document_library_signature = document_library_signature(find_documents())
+        create_document_library.clear()
+        st.rerun()
     if st.button("Clear conversation", icon=":material/delete_sweep:", width="content"):
         st.session_state.messages = []
         st.rerun()

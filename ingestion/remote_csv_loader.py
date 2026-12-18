@@ -2,6 +2,7 @@ import csv
 import io
 import shutil
 import subprocess
+import time
 
 
 class RemoteCSVLoader:
@@ -10,6 +11,13 @@ class RemoteCSVLoader:
         "Credit-Card-Fraud-Detection-with-Drift-2026/main/"
         "credit_card_fraud_drift_2026.csv"
     )
+
+    @staticmethod
+    def is_stale(last_loaded_at, ttl_seconds, now=None):
+        if last_loaded_at is None:
+            return True
+        now = time.time() if now is None else now
+        return now - float(last_loaded_at) >= max(1, float(ttl_seconds))
 
     @staticmethod
     def load_via_curl(url=None, timeout=180):

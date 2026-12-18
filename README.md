@@ -41,7 +41,7 @@ streamlit run app.py
 
 Ollama must be available at `http://localhost:11434` by default. The chat model and embedding model are independently configurable in `.env`. If you use OpenAI instead, set `LLM_PROVIDER=openai`, `EMBEDDING_PROVIDER=openai`, and provide `OPENAI_API_KEY`. Keep `.env` private.
 
-The sidebar provides an Ollama/OpenAI provider toggle. Chat and embedding model names are configured through `.env`; the OpenAI API key is read only from `.env` and is never displayed or requested in the UI.
+The main header provides an Ollama/OpenAI provider toggle. Chat and embedding model names are configured through `.env`; the OpenAI API key is read only from `.env` and is never displayed or requested in the UI.
 
 ### Model configuration
 
@@ -57,7 +57,7 @@ OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 # OLLAMA_API_KEY=
 ```
 
-For OpenAI, configure `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, and `OPENAI_EMBEDDING_MODEL` in `.env`, then select OpenAI in the sidebar. Ollama does not require an API key when it runs locally. When a provider or embedding model is changed in the UI, the current environment settings and cached document library are updated for that session.
+For OpenAI, configure `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, and `OPENAI_EMBEDDING_MODEL` in `.env`, then select OpenAI in the provider toggle. Ollama does not require an API key when it runs locally.
 
 ### Offline mode
 
@@ -82,7 +82,9 @@ data/raw/               Synthetic guides, index, and case workbench CSV
 - The selected demo case is inserted into the prompt as additional synthetic evidence and appears in the source list.
 - Product scope is an exact metadata filter. “All products” searches the full demo library.
 - The local vector store is in-memory and rebuilt when the library changes or the app cache is cleared. SQLite stores only the seeded fictional loan profiles.
-- `Architecturediagram.png` maps the running app: Streamlit UI → ingestion and SQLite seeding → embeddings and in-memory cosine retrieval → Ollama/OpenAI answer generation.
+- RAG source files are signature-checked on app reruns. File size and modification timestamps detect changed, newly added, or removed documents and trigger a rebuild only when that signature changes. Use **Refresh RAG library** for an immediate rebuild.
+- The remote credit-card CSV is refreshed every `REMOTE_DATA_REFRESH_MINUTES` (60 minutes by default) and can be refreshed immediately with **Refresh data**.
+- `Architecturediagram.png` maps the running app: Streamlit UI → local and remote ingestion → SQLite seeding and signature-based RAG rebuilds → in-memory cosine retrieval → Ollama/OpenAI answer generation.
 - The Credit-card compromise check downloads `credit_card_fraud_drift_2026.csv` with `curl` once when a browser session starts and can refresh it from the UI. Search by `customer_id`, `card_id`, or `transaction_id`. Results show fraud-labeled synthetic transactions only and are not real-time card-security decisions.
 
 ## Development

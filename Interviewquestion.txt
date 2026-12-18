@@ -1,0 +1,56 @@
+in interview they ask a question like if the rag document updated regularly how to handle it could you implement the same here
+
+7:50 AM
+
+
+I’ll implement refresh as a cache-and-signature strategy: local RAG files rebuild automatically when their file metadata changes, remote data has a configurable TTL plus manual refresh, and the UI shows refresh state and source timestamps.
+
+I’m adding both update modes now: local RAG sources will be re-signature-checked periodically and rebuild through the existing cache key, while the remote fraud CSV will refresh at a configurable TTL. Explicit refresh buttons will remain available for immediate updates.
+
+
+
+Before finalizing, I’m validating the TTL helper, the updated fragment signatures, and focused lint/tests.
+
+& ".\venv\python.exe" -m ruff check app.py ingestion\remote_csv_loader.py tests\test_remote_csv_loader.py --output-format concise
+
+
+The refresh implementation passes 12 targeted tests and lint. I’m restarting the app once to activate periodic RAG and remote-data refresh in the live session.
+
+Shell completed
+
+Edited
+ README.md+1-1
+Implemented regular RAG and remote dataset refresh handling:
+
+RAG files are checked every 5 minutes and rebuild automatically when changed.
+Added Refresh RAG library for immediate rebuilding.
+Remote fraud CSV refreshes every 60 minutes by default.
+Added Refresh data and a last-refresh timestamp.
+Added configurable .env.example values:
+REMOTE_DATA_REFRESH_MINUTES=60
+RAG_REFRESH_CHECK_SECONDS=300
+
+
+REMOTE_DATA_REFRESH_MINUTES=60
+RAG_REFRESH_CHECK_SECONDS=30
+
+
+rather than loading in some interval can you change to load when actually the existing document change or new document added
+
+8:03 AM
+I’ll remove interval polling for local RAG files and keep update detection immediate on reruns plus manual refresh, using the existing file-signature cache key.
+
+
+I’ll remove the polling fragment and let the existing cache signature rebuild only when a rerun observes a changed file set, with the manual button as the explicit immediate check.
+
+The local RAG code now rebuilds on the document signature change instead of a timer. I’m cleaning any stale interval references and validating the behavior.
+
+
+
+The interval polling for local RAG documents is removed. I’m restarting the app once to activate change-triggered rebuilding and verify the health endpoint.
+
+Changed local RAG updates to event/signature-based refresh:
+
+No interval polling for RAG documents.
+The app rebuilds only when a file is added, removed, or modified and its signature changes.
+Refresh RAG library remains available for immediate rebuilding.
