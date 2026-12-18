@@ -18,6 +18,7 @@ from ingestion.csv_loader import CSVLoader
 from ingestion.document_loader import WordLoader
 from ingestion.metadata_extractor import MetadataExtractor
 from ingestion.pdf_loader import PDFLoader
+from ingestion.remote_csv_loader import RemoteCSVLoader
 from rag.rag_chain import RAGChain
 from retrieval.retriever import Retriever
 from retrieval.vector_store import VectorStore
@@ -267,6 +268,23 @@ with provider_row:
         else:
             st.warning("Configure OPENAI_API_KEY in .env.")
 
+
+def load_remote_fraud_dataset():
+    try:
+        rows = RemoteCSVLoader.load_via_curl()
+        st.session_state.fraud_dataset = rows
+        st.session_state.fraud_dataset_error = None
+    except RuntimeError as exc:
+        st.session_state.fraud_dataset = []
+        st.session_state.fraud_dataset_error = str(exc)
+
+
+st.session_state.setdefault("fraud_dataset", None)
+st.session_state.setdefault("fraud_dataset_error", None)
+if st.session_state.fraud_dataset is None:
+    with st.spinner("Loading the remote credit-card fraud dataset with curl…"):
+        load_remote_fraud_dataset()
+
 seed_demo_database(str(DATABASE_PATH))
 documents = find_documents()
 signature = document_library_signature(documents)
@@ -293,6 +311,104 @@ st.markdown(
     'Policy documents and customer cases are synthetic. Verify all rates and eligibility in approved systems.</div>',
     unsafe_allow_html=True,
 )
+
+with st.container(border=True):
+    heading, refresh = st.columns([5, 1], vertical_alignment="center")
+    with heading:
+        st.subheader("Credit-card compromise check", divider=False)
+        st.caption("Search the remotely loaded synthetic transaction dataset by customer or card ID.")
+    with refresh:
+        if st.button("Refresh data", icon=":material/refresh:", width="stretch"):
+            with st.spinner("Refreshing the remote fraud dataset with curl…"):
+                load_remote_fraud_dataset()
+            st.rerun()
+
+    fraud_rows = st.session_state.fraud_dataset or []
+    if st.session_state.fraud_dataset_error:
+        st.warning(st.session_state.fraud_dataset_error)
+    elif fraud_rows:
+        st.caption(f"{len(fraud_rows):,} remote transactions loaded")
+
+    lookup, lookup_action = st.columns([4, 1], vertical_alignment="bottom")
+    with lookup:
+        lookup_value = st.text_input(
+            "Customer ID or card ID",
+            placeholder="Example: CU00022008 or CA000000001",
+            key="fraud_lookup",
+        )
+    with lookup_action:
+        run_lookup = st.button("Check compromise", type="primary", width="stretch")
+
+    if run_lookup:
+        lookup_value = lookup_value.strip().upper()
+        if not lookup_value:
+            st.info("Enter a customer ID or card ID.")
+        elif not fraud_rows:
+            st.warning("The remote fraud dataset is unavailable. Use Refresh data and try again.")
+        else:
+            matches = [
+                row for row in fraud_rows
+                if lookup_value in {
+                    str(row.get("customer_id", "")).upper(),
+                    str(row.get("card_id", "")).upper(),
+                    str(row.get("transaction_id", "")).upper(),
+                }
+            ]
+            if not matches:
+                st.success("No matching customer, card, or transaction was found in the loaded dataset.")
+            else:
+                fraud_matches = [
+                    row for row in matches
+                    if str(row.get("is_fraud", "")).strip() == "1"
+                ]
+                card_ids = sorted({
+                    str(row.get("card_id", "")).strip()
+                    for row in matches if row.get("card_id")
+                })
+                customer_ids = sorted({
+                    str(row.get("customer_id", "")).strip()
+                    for row in matches if row.get("customer_id")
+                })
+
+                if fraud_matches:
+                    st.error(
+                        f"Potential compromise indicators: {len(fraud_matches):,} "
+                        f"fraud-labeled transaction(s) found."
+                    )
+                else:
+                    st.success("No fraud-labeled transaction found for this lookup.")
+
+                st.caption(
+                    f"{len(matches):,} matching transaction(s) · "
+                    f"{len(card_ids)} card(s) · "
+                    f"{len(customer_ids)} customer(s)"
+                )
+
+                fraud_matches.sort(
+                    key=lambda row: str(row.get("transaction_datetime", "")),
+                    reverse=True,
+                )
+                display_rows = fraud_matches[:10] if fraud_matches else matches[:10]
+                st.dataframe(
+                    [
+                        {
+                            "Transaction": row.get("transaction_id"),
+                            "Date/time": row.get("transaction_datetime"),
+                            "Card": row.get("card_id"),
+                            "Customer": row.get("customer_id"),
+                            "Fraud type": row.get("fraud_type"),
+                            "Amount": row.get("fraud_amount_lost") or row.get("transaction_amount"),
+                            "Outcome": row.get("post_transaction_outcome"),
+                        }
+                        for row in display_rows
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+                st.caption(
+                    "This is a synthetic dataset lookup, not a real-time bank security decision. "
+                    "Confirm suspected compromise through authorized card-security systems."
+                )
 
 metric_columns = st.columns(4)
 metrics = [

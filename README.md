@@ -12,6 +12,7 @@ A local Streamlit demonstration of retrieval-augmented generation (RAG) for rela
 - OpenAI or Ollama answer generation.
 - Product-scoped retrieval, selectable fictional workbench cases, recent conversation context, and evidence/source review.
 - Thirty seeded fictional loan profiles and 22 fictional relationship-manager case scenarios across five product types.
+- Remote credit-card fraud lookup from a publicly hosted synthetic CSV loaded with `curl` at app startup and refreshable from the UI.
 
 ## Run locally
 
@@ -82,6 +83,7 @@ data/raw/               Synthetic guides, index, and case workbench CSV
 - Product scope is an exact metadata filter. “All products” searches the full demo library.
 - The local vector store is in-memory and rebuilt when the library changes or the app cache is cleared. SQLite stores only the seeded fictional loan profiles.
 - `Architecturediagram.png` maps the running app: Streamlit UI → ingestion and SQLite seeding → embeddings and in-memory cosine retrieval → Ollama/OpenAI answer generation.
+- The Credit-card compromise check downloads `credit_card_fraud_drift_2026.csv` with `curl` once when a browser session starts and can refresh it from the UI. Search by `customer_id`, `card_id`, or `transaction_id`. Results show fraud-labeled synthetic transactions only and are not real-time card-security decisions.
 
 ## Development
 
